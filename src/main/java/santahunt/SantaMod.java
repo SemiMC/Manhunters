@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -39,6 +40,7 @@ public class SantaMod implements ModInitializer {
 
     private static SantaEntity santa;
     private static int respawnTimer, awayTimer;
+    private static EnderDragon dragon;
 
     @Override
     public void onInitialize() {
@@ -60,6 +62,10 @@ public class SantaMod implements ModInitializer {
                 save(s);
                 return 1;
             }));
+            dispatcher.register(Commands.literal("santaflee").executes(c -> {
+                escape(c.getSource().getServer());
+                return 1;
+            }));
             dispatcher.register(Commands.literal("pause").executes(c -> {
                 paused = true;
                 say(c.getSource().getServer(), "Santa is paused. Use /start to resume.");
@@ -69,7 +75,7 @@ public class SantaMod implements ModInitializer {
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(SantaMod::load);
-        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(s); santa = null; });
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(s); santa = null; dragon = null; });
         ServerTickEvents.END_SERVER_TICK.register(SantaMod::tick);
 
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -89,20 +95,9 @@ public class SantaMod implements ModInitializer {
         if (!active) return;
         boolean alive = santa != null && !santa.isRemoved() && santa.isAlive();
 
-        ServerLevel end = server.getLevel(Level.END);
-        if (!finished && end != null) {
-            for (EnderDragon d : end.getDragons()) {
-                if (d.getHealth() <= 0 || d.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.DYING) {
-                    finished = true;
-                    paused = false;
-                    say(server, "The dragon is dead! Santa is running away on his sleigh!");
-                    ServerPlayer p = closest(server, alive ? santa : null);
-                    if (p != null && (!alive || santa.level() != p.level())) spawnNear(p);
-                    if (santa != null) santa.flee();
-                    save(server);
-                    return;
-                }
-            }
+        if (!finished && dragonDied(server)) {
+            escape(server);
+            return;
         }
         if (finished) return;
 
@@ -129,6 +124,33 @@ public class SantaMod implements ModInitializer {
             spawnNear(target);
             awayTimer = 0;
         }
+    }
+
+    private static boolean dragonDied(MinecraftServer server) {
+        ServerLevel end = server.getLevel(Level.END);
+        if (end == null) return false;
+        // also catches a dragon that vanished at once, for example through /kill
+        if (dragon != null && dragon.getRemovalReason() == Entity.RemovalReason.KILLED) return true;
+        for (EnderDragon d : end.getDragons()) {
+            dragon = d;
+            if (d.getHealth() <= 0 || d.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.DYING)
+                return true;
+        }
+        return false;
+    }
+
+    private static void escape(MinecraftServer server) {
+        active = true;
+        finished = true;
+        paused = false;
+        dragon = null;
+        say(server, "The dragon is dead! Santa is running away on his sleigh!");
+        boolean alive = santa != null && !santa.isRemoved() && santa.isAlive();
+        ServerPlayer p = closest(server, alive ? santa : null);
+        if (p == null) p = server.getPlayerList().getPlayers().stream().findFirst().orElse(null);
+        if (p != null) spawnNear(p);   // bring him close so everyone sees him leave
+        if (santa != null) santa.flee();
+        save(server);
     }
 
     /** Closest survival/adventure player. Players in Santa's dimension come first. */
