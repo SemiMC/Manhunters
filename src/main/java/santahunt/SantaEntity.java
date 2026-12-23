@@ -2,6 +2,7 @@ package santahunt;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -39,6 +40,8 @@ public class SantaEntity extends PathfinderMob {
         super(type, level);
         setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
         setDropChance(EquipmentSlot.MAINHAND, 0);
+        setCustomName(Component.literal("Santa"));
+        setCustomNameVisible(true);
     }
 
     static AttributeSupplier.Builder attributes() {
@@ -209,9 +212,10 @@ public class SantaEntity extends PathfinderMob {
         for (int i = 0; i <= reach; i++) {
             BlockPos ground = feet.below(i);
             if (!solid(level, ground)) continue;
+            if (fallDistance + i < 10) return false;   // shorter falls hurt him
             if (!clutchRolled) {
                 clutchRolled = true;
-                clutchWorks = random.nextFloat() < 0.85f;   // he can miss!
+                clutchWorks = random.nextFloat() < 0.6f;   // he can miss!
             }
             if (!clutchWorks) return false;
             removeClutch();
