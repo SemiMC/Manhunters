@@ -9,6 +9,17 @@ jobs:
         with: { distribution: temurin, java-version: '25' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '9.8.0' }
-      - run: gradle build --stacktrace
+      - name: Build
+        run: |
+          set +e
+          gradle build > first.log 2>&1
+          C=$(find ~/.gradle .gradle -name '*.jar' 2>/dev/null | while read j; do unzip -Z1 "$j" 2>/dev/null | grep '/BuiltInClientRegistries.class$'; done | head -n 1)
+          C=${C%.class}
+          C=${C//\//.}
+          echo "Found: $C"
+          if [ -n "$C" ]; then
+            sed -i "s/^import .*BuiltInClientRegistries;/import $C;/" src/client/java/santahunt/client/SantaClient.java
+          fi
+          gradle build --stacktrace
       - uses: actions/upload-artifact@v4
         with: { name: santahunt-jar, path: build/libs/*.jar }
