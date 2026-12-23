@@ -9,11 +9,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,7 +32,7 @@ public class SantaEntity extends PathfinderMob {
     private int attackCooldown, mineTicks, placeCooldown, clutchTicks, fleeTicks;
     private BlockPos mining, water;
     private Entity boat, clutchBoat, sleigh;
-    private boolean clutchRolled, clutchWorks;
+    private boolean clutchRolled, clutchWorks, shielded;
     private double pillarY = Double.NaN;
 
     public SantaEntity(EntityType<? extends PathfinderMob> type, Level level) {
@@ -56,17 +58,16 @@ public class SantaEntity extends PathfinderMob {
 
     void setFrozen(boolean frozen) {
         setNoAi(frozen);
-        setInvulnerable(frozen);
+        shielded = frozen;
     }
 
     void flee() {
         cleanup();
         setFrozen(false);
-        setInvulnerable(true);
+        shielded = true;
         sleigh = spawn("spruce_boat", position().add(0, 1, 0));
         if (sleigh != null) {
             sleigh.setNoGravity(true);
-            sleigh.setInvulnerable(true);
             startRiding(sleigh);
         }
         fleeTicks = 300;
@@ -82,6 +83,11 @@ public class SantaEntity extends PathfinderMob {
             level().setBlockAndUpdate(water, Blocks.AIR.defaultBlockState());
         boat = clutchBoat = sleigh = null;
         water = null;
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return !shielded && super.hurtServer(level, source, amount);
     }
 
     @Override public boolean shouldBeSaved() { return false; }
@@ -100,7 +106,7 @@ public class SantaEntity extends PathfinderMob {
 
         getLookControl().setLookAt(target, 30, 30);
         if (distanceTo(target) < 2.8 && attackCooldown == 0 && hasLineOfSight(target)) {
-            swing(InteractionHand.MAIN_HAND);
+            swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
             doHurtTarget(level, target);
             attackCooldown = 20;
         }
@@ -175,7 +181,7 @@ public class SantaEntity extends PathfinderMob {
         BlockState state = level.getBlockState(pos);
         if (placeCooldown > 0 || !(state.isAir() || !state.getFluidState().isEmpty())) return;
         level.setBlockAndUpdate(pos, Blocks.SNOW_BLOCK.defaultBlockState());
-        swing(InteractionHand.MAIN_HAND);
+        swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         placeCooldown = 4;
     }
 
@@ -185,7 +191,7 @@ public class SantaEntity extends PathfinderMob {
         if (state.isAir() || hardness < 0) return;   // bedrock etc.
         if (!pos.equals(mining)) { mining = pos; mineTicks = 0; }
         int needed = (int) Math.min(100, 5 + hardness * 6);
-        if (++mineTicks % 5 == 0) swing(InteractionHand.MAIN_HAND);
+        if (++mineTicks % 5 == 0) swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         level.destroyBlockProgress(getId(), pos, mineTicks * 10 / needed);
         if (mineTicks >= needed) {
             level.destroyBlockProgress(getId(), pos, -1);
@@ -222,7 +228,7 @@ public class SantaEntity extends PathfinderMob {
             }
             fallDistance = 0;
             setDeltaMovement(0, Math.max(getDeltaMovement().y, -0.5), 0);
-            swing(InteractionHand.MAIN_HAND);
+            swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
             clutchTicks = 30;
             return true;
         }
